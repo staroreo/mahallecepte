@@ -1,6 +1,6 @@
+
 import streamlit as st
 from supabase import create_client
-import urllib.parse
 
 st.set_page_config(
     page_title="MahalleCepte",
@@ -36,11 +36,14 @@ try:
         st.secrets["SUPABASE_URL"],
         st.secrets["SUPABASE_ANON_KEY"]
     )
-except Exception:
-    st.error("Bağlantı kurulamadı. Streamlit Secrets ayarlarını kontrol edin.")
+except Exception as e:
+    st.error("Supabase bağlantı hatası: " + str(e))
     st.stop()
 
-tab1, tab2 = st.tabs(["🔎 Hizmet Bul", "➕ İşletmeni Ekle"])
+tab1, tab2 = st.tabs([
+    "🔎 Hizmet Bul",
+    "➕ İşletmeni Ekle"
+])
 
 with tab1:
     st.header("İstanbul'da hizmet bul")
@@ -63,26 +66,36 @@ with tab1:
                 for item in result.data:
                     st.subheader(item["business_name"])
                     st.write(item.get("description", ""))
-                    st.write("📍", item["district"], item.get("neighborhood", ""))
+                    st.write(
+                        "📍",
+                        item["district"],
+                        item.get("neighborhood", "")
+                    )
 
                     phone = item["phone"]
                     st.write("📞", phone)
 
                     whatsapp = item.get("whatsapp") or phone
-                    digits = "".join(c for c in whatsapp if c.isdigit())
+                    digits = "".join(
+                        c for c in whatsapp if c.isdigit()
+                    )
 
                     if digits.startswith("0"):
                         digits = "90" + digits[1:]
                     elif digits.startswith("5"):
                         digits = "90" + digits
 
-                    st.link_button(
-                        "WhatsApp ile iletişim",
-                        "https://wa.me/" + digits
-                    )
+                    if digits:
+                        st.link_button(
+                            "WhatsApp ile iletişim",
+                            "https://wa.me/" + digits
+                        )
+
                     st.divider()
             else:
-                st.info("Bu kategoride henüz onaylı işletme bulunamadı.")
+                st.info(
+                    "Bu kategoride henüz onaylı işletme bulunamadı."
+                )
 
         except Exception as e:
             st.error("Hizmetler alınamadı: " + str(e))
@@ -92,18 +105,30 @@ with tab2:
 
     with st.form("provider_form"):
         business_name = st.text_input("İşletme adı")
-        category = st.selectbox("Hizmet kategorisi", categories, key="new_category")
-        district = st.selectbox("İlçe", districts, key="new_district")
+        category = st.selectbox(
+            "Hizmet kategorisi",
+            categories,
+            key="new_category"
+        )
+        district = st.selectbox(
+            "İlçe",
+            districts,
+            key="new_district"
+        )
         neighborhood = st.text_input("Mahalle")
         description = st.text_area("İşletmeni kısaca tanıt")
         phone = st.text_input("Telefon numarası")
-        whatsapp = st.text_input("WhatsApp numarası (isteğe bağlı)")
+        whatsapp = st.text_input(
+            "WhatsApp numarası (isteğe bağlı)"
+        )
 
         submitted = st.form_submit_button("Başvuruyu gönder")
 
         if submitted:
             if not business_name.strip() or not phone.strip():
-                st.warning("İşletme adı ve telefon zorunludur.")
+                st.warning(
+                    "İşletme adı ve telefon zorunludur."
+                )
             else:
                 try:
                     supabase.table("providers").insert({
@@ -113,8 +138,7 @@ with tab2:
                         "neighborhood": neighborhood.strip(),
                         "description": description.strip(),
                         "phone": phone.strip(),
-                        "whatsapp": whatsapp.strip() or phone.strip(),
-                        "status": "pending"
+                        "whatsapp": whatsapp.strip() or phone.strip()
                     }).execute()
 
                     st.success(
@@ -122,7 +146,11 @@ with tab2:
                     )
 
                 except Exception as e:
-                    st.error("Başvuru gönderilemedi: " + str(e))
+                    st.error(
+                        "Başvuru gönderilemedi: " + str(e)
+                    )
 
 st.divider()
-st.caption("MahalleCepte © 2026 | İstanbul'un yerel hizmet ağı")
+st.caption(
+    "MahalleCepte © 2026 | İstanbul'un yerel hizmet ağı"
+)
