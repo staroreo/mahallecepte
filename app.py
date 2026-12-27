@@ -1,5 +1,6 @@
-
 import streamlit as st
+from supabase import create_client
+import urllib.parse
 
 st.set_page_config(
     page_title="MahalleCepte",
@@ -8,95 +9,120 @@ st.set_page_config(
 )
 
 st.title("🏘️ MahalleCepte")
-st.subheader("Mahallendeki hizmetler bir tık uzağında!")
+st.subheader("İstanbul'un mahalle esnafı ve hizmet platformu")
 
-st.write("İstanbul'da güvenilir yerel hizmetleri keşfet.")
-
-hizmetler = [
-    {
-        "isim": "Örnek Elektrik Ustası",
-        "kategori": "Elektrikçi",
-        "ilce": "Kadıköy"
-    },
-    {
-        "isim": "Örnek Tesisat Ustası",
-        "kategori": "Tesisatçı",
-        "ilce": "Üsküdar"
-    },
-    {
-        "isim": "Örnek Temizlik Hizmeti",
-        "kategori": "Temizlik",
-        "ilce": "Bakırköy"
-    },
-    {
-        "isim": "Örnek Boyacı",
-        "kategori": "Boyacı",
-        "ilce": "Kadıköy"
-    }
+districts = [
+    "Adalar", "Arnavutköy", "Ataşehir", "Avcılar",
+    "Bağcılar", "Bahçelievler", "Bakırköy", "Başakşehir",
+    "Bayrampaşa", "Beşiktaş", "Beykoz", "Beylikdüzü",
+    "Beyoğlu", "Büyükçekmece", "Çatalca", "Çekmeköy",
+    "Esenler", "Esenyurt", "Eyüpsultan", "Fatih",
+    "Gaziosmanpaşa", "Güngören", "Kadıköy", "Kağıthane",
+    "Kartal", "Küçükçekmece", "Maltepe", "Pendik",
+    "Sancaktepe", "Sarıyer", "Silivri", "Sultanbeyli",
+    "Sultangazi", "Şile", "Şişli", "Tuzla",
+    "Ümraniye", "Üsküdar", "Zeytinburnu"
 ]
 
-st.divider()
-
-arama = st.text_input(
-    "🔎 Hangi hizmeti arıyorsun?"
-)
-
-ilceler = [
-    "Tüm ilçeler",
-    "Kadıköy",
-    "Üsküdar",
-    "Bakırköy"
+categories = [
+    "Elektrikçi", "Tesisatçı", "Boyacı", "Temizlik",
+    "Nakliyat", "Özel ders", "Kuaför", "Berber",
+    "Tamirci", "Klima servisi", "Marangoz",
+    "Bilgisayar tamiri", "Diğer"
 ]
 
-ilce = st.selectbox(
-    "📍 İlçe seç",
-    ilceler
-)
+try:
+    supabase = create_client(
+        st.secrets["SUPABASE_URL"],
+        st.secrets["SUPABASE_ANON_KEY"]
+    )
+except Exception:
+    st.error("Bağlantı kurulamadı. Streamlit Secrets ayarlarını kontrol edin.")
+    st.stop()
 
-kategoriler = [
-    "Tüm kategoriler",
-    "Elektrikçi",
-    "Tesisatçı",
-    "Temizlik",
-    "Boyacı"
-]
+tab1, tab2 = st.tabs(["🔎 Hizmet Bul", "➕ İşletmeni Ekle"])
 
-kategori = st.selectbox(
-    "🛠️ Hizmet kategorisi",
-    kategoriler
-)
+with tab1:
+    st.header("İstanbul'da hizmet bul")
+
+    district = st.selectbox("İlçe seç", districts)
+    category = st.selectbox("Hizmet seç", categories)
+
+    if st.button("Hizmetleri Ara"):
+        try:
+            result = (
+                supabase.table("providers")
+                .select("*")
+                .eq("district", district)
+                .eq("category", category)
+                .eq("status", "approved")
+                .execute()
+            )
+
+            if result.data:
+                for item in result.data:
+                    st.subheader(item["business_name"])
+                    st.write(item.get("description", ""))
+                    st.write("📍", item["district"], item.get("neighborhood", ""))
+
+                    phone = item["phone"]
+                    st.write("📞", phone)
+
+                    whatsapp = item.get("whatsapp") or phone
+                    digits = "".join(c for c in whatsapp if c.isdigit())
+
+                    if digits.startswith("0"):
+                        digits = "90" + digits[1:]
+                    elif digits.startswith("5"):
+                        digits = "90" + digits
+
+                    st.link_button(
+                        "WhatsApp ile iletişim",
+                        "https://wa.me/" + digits
+                    )
+                    st.divider()
+            else:
+                st.info("Bu kategoride henüz onaylı işletme bulunamadı.")
+
+        except Exception as e:
+            st.error("Hizmetler alınamadı: " + str(e))
+
+with tab2:
+    st.header("İşletmeni MahalleCepte'ye ekle")
+
+    with st.form("provider_form"):
+        business_name = st.text_input("İşletme adı")
+        category = st.selectbox("Hizmet kategorisi", categories, key="new_category")
+        district = st.selectbox("İlçe", districts, key="new_district")
+        neighborhood = st.text_input("Mahalle")
+        description = st.text_area("İşletmeni kısaca tanıt")
+        phone = st.text_input("Telefon numarası")
+        whatsapp = st.text_input("WhatsApp numarası (isteğe bağlı)")
+
+        submitted = st.form_submit_button("Başvuruyu gönder")
+
+        if submitted:
+            if not business_name.strip() or not phone.strip():
+                st.warning("İşletme adı ve telefon zorunludur.")
+            else:
+                try:
+                    supabase.table("providers").insert({
+                        "business_name": business_name.strip(),
+                        "category": category,
+                        "district": district,
+                        "neighborhood": neighborhood.strip(),
+                        "description": description.strip(),
+                        "phone": phone.strip(),
+                        "whatsapp": whatsapp.strip() or phone.strip(),
+                        "status": "pending"
+                    }).execute()
+
+                    st.success(
+                        "Başvurun alındı! Kontrolden sonra yayına alınacak."
+                    )
+
+                except Exception as e:
+                    st.error("Başvuru gönderilemedi: " + str(e))
 
 st.divider()
-st.subheader("Yakınındaki hizmetler")
-
-sonuclar = []
-
-for usta in hizmetler:
-    if ilce != "Tüm ilçeler" and usta["ilce"] != ilce:
-        continue
-
-    if kategori != "Tüm kategoriler" and usta["kategori"] != kategori:
-        continue
-
-    if arama and arama.lower() not in (
-        usta["isim"] + usta["kategori"]
-    ).lower():
-        continue
-
-    sonuclar.append(usta)
-
-if sonuclar:
-    for usta in sonuclar:
-        with st.container(border=True):
-            st.write("🛠️ **" + usta["isim"] + "**")
-            st.write("Hizmet: " + usta["kategori"])
-            st.write("📍 " + usta["ilce"])
-            st.caption("Demo kaydı – gerçek işletme değildir.")
-else:
-    st.info("Aradığın hizmet bulunamadı.")
-
-st.divider()
-
-st.subheader("MahalleCepte")
-st.write("Mahallendeki hizmetleri kolayca bul!")
-st.caption("İlk demo sürümü • 2026")
+st.caption("MahalleCepte © 2026 | İstanbul'un yerel hizmet ağı")
